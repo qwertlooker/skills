@@ -1,27 +1,61 @@
 ---
-name: ascend-model-adapter
-description: 将真实模型迁移到昇腾 Ascend NPU，选择或修复推理路线，排查训练与微调，验证部署的精度与性能，接手已有工程或审查 ModelZoo PR。覆盖 ONNX/OM、ORT CANN EP、torch_npu、TorchAir、vLLM-Ascend 与多组件模型。
+name: Ascend ModelZoo Model Adapter
+description: 专注于华为昇腾 Ascend ModelZoo-PyTorch (ACL_PyTorch/built-in) 的模型自动适配、精度与性能验证、NPU 性能优化以及上库 PR 准备。用户提出适配某个模型后，自动完成环境探测、基线审计、路线选择、代码/patch 适配、NPU 精度与性能验证、Profiling 与性能优化、洁净室重放、ModeList 更新与零内部话术 PR 组装；同时支持接手续跑与 PR 检视。
 ---
 
-# Ascend Model Adapter
+# Ascend ModelZoo Model Adapter
 
-从使用者的入口反推验收。找出他会交给部署端的模型或制品、必须支持的输入或负载、拿到什么输出就能做决定。例如“在分配的卡上生成一段能播放的音频”可以用一次真实请求验收；“在原有质量下满足在线延迟”需要把两项结果对应到同一套可部署配置。沿用工作仓适用的 `AGENTS.md` 和用户指定范围。
+专注于 **Ascend ModelZoo-PyTorch (`ACL_PyTorch/built-in/<category>/<model>`)** 的端到端模型适配与上库交付。收到用户指定模型（模型名、Hugging Face / GitHub URL 或本地工程）后，默认**自动连续推进全流程，直至准备好可直接提交的干净 PR**；仅在无 NPU 设备、权重/数据受限、许可证冲突或最终 `git push`/提 PR 确认时暂停。
 
-## 按当前问题进入
+开始前将本 `SKILL.md` 所在目录绝对路径记为 `SKILL_DIR`；所有自带脚本均使用 `python3 "$SKILL_DIR/scripts/<name>.py"` 调用。若当前仓库存在 `AGENTS.md`，仓库硬约束优先。
 
-| 用户现在需要什么 | 动作与结束条件 |
-|---|---|
-| 判断可行性或选路线 | 从交付端实际能加载的格式和运行时倒推。先核对固定版本的原生支持，用最便宜的实验排除会违反硬约束的路线。交付判断、依据和仍需验证的条件。[路线选择](references/route-selection.md) |
-| 跑通或修复 | 沿实际入口复现，保留指定权重和输入。优先取得独立参照，局部替换受阻组件并重放到实际业务输出。暂缺参照时先验证功能，注明语义等价待验。只要求单样例时到此验收。[适配工作流](references/workflow-adaptation.md) |
-| 跑通训练、微调或断点续训 | 从上游训练命令进入，验证一次有效参数更新。要求续训时从落盘的 checkpoint 恢复并再走一步。[训练验收](references/workflow-adaptation.md#训练与断点续训) |
-| 做精度、性能验收或优化 | 确认测量能发现目标故障、结果来自要交付的配置，再投入整套评测。性能未达标时用该负载的关键路径选优化对象。[验证契约](references/validation-contract.md) |
-| 接手或只读审查 | 从当前 README、入口、实际结果和现有 diff 重建已完成部分；复核决定当前结论的调用链。修复任务重放受影响操作，审查任务报告可复现的问题、影响和缺口。[内容审阅](references/content-review.md)、[审阅清单](references/review-checklist.md) |
-| 整理文档或上库 | 按接收者能拿到的文件核对运行方法和指标来源。文档就地更新，独立候选按清单组装并重放。ModelZoo 另核对目标仓贡献要求。[交付工作流](references/workflow-delivery.md)、[验收清单](references/modelzoo-delivery.md) |
+## 自动适配与上库主流程（默认入口）
 
-## 执行与交接
+按以下 6 个阶段自动推进，详细步骤见 [适配与上库工作流](references/workflow-adaptation.md)：
 
-- 在实际执行端核对资源分配、版本与设备映射，沿用已授权的远端、容器或调度环境。审阅安装与加载代码的副作用，按需挂载。缺卡时可用原模型取得 CPU 参照、离线重算指标或核验产物，再给出尚缺的目标端验证。[执行环境](references/environment-container.md)
-- 优先复用上游入口和官方 evaluator。设备变更、计算精度变更和算法变更分开验证；多组件模型先确认承担目标计算的组件及其实际后端。权重加载成功但结果可疑时，按组件核对 checkpoint 键与实际加载覆盖；依赖与管线排障也见[适配经验](references/adaptation-heuristics.md)，修改上游见[补丁参考](references/patch-modification-patterns.md)。
-- 完成时交付实际命令、产物及结论适用的配置；分清已测失败、缺少测量和不可比。用户 README 保留可复现的结果及限制，内部等级、私有路径与排障记录留在项目内。[输出契约](references/output-contract.md)、[风格指南](references/style-guide.md)
+| 阶段 | 自动执行动作 | 结束判据 | 参考 |
+|---|---|---|---|
+| 1. 环境与基线 | 探测 NPU/CANN/框架栈；实时查 ModelZoo `master` HEAD 与同类近期样本；固定上游 commit、权重、官方指标与许可证；初始化私有日志 | 参照基线明确、依赖无栈冲突、私有目录建好 | [环境](references/environment-container.md)、[采样](references/modelzoo-sampling.md) |
+| 2. 路线与适配 | 用最便宜探针选定路线（`onnx-om`/`ort-cann`/`torch-npu`/`torchair`/`vllm-ascend`/`hybrid`）；最小 patch 上游或补必要入口；跑 `git apply --check`、`py_compile`、`ruff`、`--help` 与数据 fixture | 静态与接口零错误，无隐藏下载或硬编码设备 | [路线选择](references/route-selection.md)、[补丁模式](references/patch-modification-patterns.md) |
+| 3. 功能与基线验证 | 干净环境装业务依赖；真实权重与输入跑通 NPU 单样例；跑官方完整 split 精度与 3 次独立 NPU 性能基线（中位数） | 精度对齐官方/参照，NPU 性能基线可复现 | [验证契约](references/validation-contract.md)、[适配经验](references/adaptation-heuristics.md) |
+| 4. NPU 性能优化 | `torch_npu.profiler` / `msprof` / `ais_bench --profiler=1` 定位瓶颈；按 ROI 迭代优化（去同步/AICPU -> BF16/FP16/HF32 -> 融合算子 -> TorchAir ACLGraph / ATC 调优）；每轮重跑精度门禁与 3 次中位数测速 | 精度零回归且取得可复现 NPU 加速，记录前后对比 | [性能优化指南](references/performance-optimization.md) |
+| 5. 公开文档与重放 | 仅按公开事实编写自包含 `README.md`；跑 `delivery.py check` 与 `audit_readme.py`；组装独立候选并在临时副本按 README 完整重放 | README 可直接复制执行、零内部话术、重放通过 | [交付工作流](references/workflow-delivery.md)、[风格指南](references/style-guide.md) |
+| 6. PR 组装与准备 | 运行 `prepare_pr.py` 组装 `ACL_PyTorch/built-in/<category>/<model>`、在 `ModeList.md` 表格追加模型行（不改顶部合计数字）、跑 `modelzoo_pr_quickcheck.py --strict` 与边界双重检查、生成干净的 `PR_DESCRIPTION.md` | 候选目录与 PR 描述全部通过门禁，给出 `git` 提交命令待确认 | [ModelZoo 上库清单](references/modelzoo-delivery.md)、[输出契约](references/output-contract.md) |
 
-需要跨次维护证据时可用[项目日志](references/adaptation-process-log.md)，默认路径为 `<workspace>/.ascend-adaptation/<project-id>/`。复核旧项目先看原始产物；当前仍可用的结果可直接复算，缺少旧日志也能继续。ModelZoo 样本采集见[采样参考](references/modelzoo-sampling.md)。参考命令中的 `SKILL_DIR` 为本文件所在目录的绝对路径。
+## 不可违反的红线
+
+1. **公开 PR 文档与内部过程彻底隔离（最高优先级）**：
+   - 内部过程记录（`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`delivery-report.json`、`public-facts.json`、`candidate-files.json`、`.ascend-adaptation/`）**只留在私有目录，严禁进入 ModelZoo PR 仓库**。
+   - **内部话术严禁渗入 `README.md`、交付脚本注释和 `PR_DESCRIPTION.md`**：禁止出现 `S0`–`S4`、未定级、`target_ready`、`target_audit`、`clean_room_replay`、`L2 迁移对齐`、门禁进度、失败排障尝试、证据 ID 或私有路径（`/tmp/...`、`.ascend-adaptation/...`）。
+   - 交付前必须对**候选目录**与 **`PR_DESCRIPTION.md`** 同时运行 `delivery.py check`；检出任何内部术语或私有文件必须立即清理。
+2. **绝不伪造 NPU 证据**：默认设备为 NPU（物理卡用 `ASCEND_RT_VISIBLE_DEVICES` 选择）；CPU-only、静态检查、ONNX 导出或脚手架不能宣称为 NPU 验证通过。未在 NPU 实测时用自然语言如实说明限制（例如“已完成 CPU 功能验证，暂缺 Ascend NPU 实测”），不写内部状态码。
+3. **性能优化不以牺牲精度为代价**：任何精度模式、融合算子、图编译或 ATC 参数优化都必须通过完整精度回归校验，并以同口径至少 3 次独立 NPU 运行的中位数证明收益。
+4. **`ModeList.md` 只增表格行、不改数字**：更新 `ACL_PyTorch/ModeList.md` 时只向对应分类表格添加模型条目，不修改文件顶部的合计数字（由 `prepare_pr.py --update-modelist` 自动处理）。
+5. **不覆盖镜像核心栈**：`requirements.txt` 只放业务依赖，不重装容器镜像预装的 `torch`/`torch_npu`/`torchvision`/`torchaudio`。
+
+## 关键脚本命令
+
+```bash
+# 1. 初始化/查看私有项目日志（默认位于 <workspace>/.ascend-adaptation/<project-id>/）
+python3 "$SKILL_DIR/scripts/project_log.py" init \
+  --workspace <工作区> --project-id <category>__<model> \
+  --model-url <URL> --target-path ACL_PyTorch/built-in/<category>/<model>
+python3 "$SKILL_DIR/scripts/project_log.py" summary --workspace <工作区> --project-id <category>__<model>
+
+# 2. 公开边界与 README 审计（拦截 S0-S4/内部文档/未定义占位符/URL 遗漏）
+python3 "$SKILL_DIR/scripts/delivery.py" check <模型目录>/README.md
+python3 "$SKILL_DIR/scripts/audit_readme.py" <模型目录>/README.md
+
+# 3. 一键组装干净 ACL 候选、追加 ModeList 表格行（不改数字）、双重门禁校验并生成零内部话术 PR_DESCRIPTION.md
+python3 "$SKILL_DIR/scripts/prepare_pr.py" \
+  --source-dir <工作区模型目录> \
+  --repo-dir <本地 ModelZoo-PyTorch 仓库> \
+  --target-path ACL_PyTorch/built-in/<category>/<model> \
+  --workspace <工作区> --project-id <category>__<model> \
+  --update-modelist
+```
+
+## 接手续跑与 PR 检视
+
+- **接手已有工程（resume）**：先运行 `project_log.py summary` 并复核已有产物与 README，从尚未完成的阶段继续，不重建日志、不重复执行仍有效的昂贵评测；日志规范见 [项目日志](references/adaptation-process-log.md)。
+- **PR 自检或只读检视（review）**：按 [内容审阅](references/content-review.md)、[审阅清单](references/review-checklist.md) 与 [ModelZoo 上库清单](references/modelzoo-delivery.md) 逐项核对，运行 `delivery.py check`、`audit_readme.py` 与 `modelzoo_pr_quickcheck.py --strict`；只读检视不修改源码和 README。

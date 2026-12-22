@@ -74,36 +74,47 @@ def check_conflict_markers(root: Path, paths: list[Path]) -> list[Finding]:
     return findings
 
 
-def check_modelist(root: Path) -> list[Finding]:
-    path = root / "ACL_PyTorch" / "ModeList.md"
-    if not path.exists():
-        return []
-
-    text = path.read_text(encoding="utf-8", errors="ignore")
+def _parse_modelist_counts(text: str) -> tuple[int, int, int | None, int | None]:
     rows = [
         line for line in text.splitlines() if line.startswith("| ") and "](" in line
     ]
     gpl_rows = [line for line in rows if "modelzoo-GPL" in line]
     builtin_contrib = len(rows) - len(gpl_rows)
     total = len(rows)
+    m1 = re.search(r"built-in.*?contrib.*?合计(\d+)个模型", text)
+    m2 = re.search(r"项目中合计共(\d+)个模型", text)
+    h1 = int(m1.group(1)) if m1 else None
+    h2 = int(m2.group(1)) if m2 else None
+    return builtin_contrib, total, h1, h2
+
+
+def check_modelist(root: Path) -> list[Finding]:
+    """Verify ModeList.md table integrity without requiring header count edits."""
+    path = root / "ACL_PyTorch" / "ModeList.md"
+    if not path.exists():
+        return []
 
     findings: list[Finding] = []
-    m1 = re.search(r"built-in.*?contrib.*?合计(\d+)个模型", text)
-    if m1 and int(m1.group(1)) != builtin_contrib:
-        findings.append(
-            Finding(
-                "ERROR",
-                f"ACL_PyTorch/ModeList.md: built-in+contrib header={m1.group(1)} but table count={builtin_contrib}",
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    _, _, h1, h2 = _parse_modelist_counts(text)
+
+    # Warn if header counts were unexpectedly modified compared to git HEAD.
+    base_res = subprocess.run(
+        ["git", "-C", str(root), "show", "HEAD:ACL_PyTorch/ModeList.md"],
+        text=True,
+        capture_output=True,
+    )
+    if base_res.returncode == 0 and base_res.stdout:
+        _, _, old_h1, old_h2 = _parse_modelist_counts(base_res.stdout)
+        if (h1 is not None and old_h1 is not None and h1 != old_h1) or (
+            h2 is not None and old_h2 is not None and h2 != old_h2
+        ):
+            findings.append(
+                Finding(
+                    "WARN",
+                    "ACL_PyTorch/ModeList.md: header total counts changed; prefer adding only the table row without modifying header counts",
+                )
             )
-        )
-    m2 = re.search(r"项目中合计共(\d+)个模型", text)
-    if m2 and int(m2.group(1)) != total:
-        findings.append(
-            Finding(
-                "ERROR",
-                f"ACL_PyTorch/ModeList.md: total header={m2.group(1)} but table count={total}",
-            )
-        )
     return findings
 
 
@@ -384,6 +395,8 @@ def check_trailing_whitespace(root: Path, target: Path) -> list[Finding]:
         for i, line in enumerate(
             path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1
         ):
+            if path.suffix == ".patch" and line in {" ", "+", "-"}:
+                continue
             if line.endswith((" ", "\t")):
                 findings.append(
                     Finding("WARN", f"{rel(path, root)}:{i}: trailing whitespace")

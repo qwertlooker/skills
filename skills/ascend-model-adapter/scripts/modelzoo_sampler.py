@@ -131,6 +131,57 @@ def parse_category(
     return entries
 
 
+def fetch_entries_via_git(
+    categories: list[str],
+    git_url: str = DEFAULT_GIT_URL,
+    repo_page: str = DEFAULT_REPO_PAGE,
+) -> list[Entry]:
+    """Fallback when GitCode HTML scraping fails: list directories via blobless git clone."""
+    entries: list[Entry] = []
+    with tempfile.TemporaryDirectory(prefix="modelzoo-ls-") as temp_dir:
+        repo = Path(temp_dir) / "repo"
+        clone = subprocess.run(
+            [
+                "git",
+                "clone",
+                "--filter=blob:none",
+                "--no-checkout",
+                "--depth",
+                "1",
+                git_url,
+                str(repo),
+            ],
+            text=True,
+            capture_output=True,
+        )
+        if clone.returncode != 0:
+            return []
+        for cat in categories:
+            ls = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(repo),
+                    "ls-tree",
+                    "-d",
+                    "--name-only",
+                    "HEAD",
+                    f"ACL_PyTorch/built-in/{cat}/",
+                ],
+                text=True,
+                capture_output=True,
+            )
+            if ls.returncode != 0:
+                continue
+            for line in ls.stdout.splitlines():
+                name = Path(line.strip()).name
+                if not name or name.startswith(".") or name in EXCLUDE_NAMES:
+                    continue
+                href = f"{repo_page}/tree/master/ACL_PyTorch/built-in/{cat}/{name}"
+                entries.append(Entry(cat, name, href, "git-ls-tree", 999.0, None, ""))
+    return entries
+
+
 def filter_entries(
     entries: Iterable[Entry],
     categories: set[str] | None = None,
@@ -363,8 +414,9 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    target_cats = list(args.category) if args.category else list(CATEGORIES)
     all_entries: list[Entry] = []
-    for cat in CATEGORIES:
+    for cat in target_cats:
         try:
             all_entries.extend(
                 parse_category(
@@ -373,6 +425,14 @@ def main() -> int:
             )
         except Exception as exc:
             print(f"warning: failed to parse category {cat}: {exc}", file=sys.stderr)
+    if not all_entries:
+        print(
+            "info: HTML parsing returned no entries; falling back to git blobless ls-tree...",
+            file=sys.stderr,
+        )
+        all_entries = fetch_entries_via_git(
+            target_cats, git_url=args.git_url, repo_page=args.repo_page
+        )
     if not all_entries:
         print(
             "error: no ModelZoo entries parsed; use the bundled fallback reference",
