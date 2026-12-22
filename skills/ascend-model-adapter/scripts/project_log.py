@@ -43,11 +43,13 @@ EVIDENCE_TYPES = sorted(
         "functional_inference",
         "npu_accuracy",
         "npu_performance",
+        "perf_optimization",
         "comparison_report",
         "extended_validation",
         "static_check",
         "target_audit",
         "clean_room_replay",
+        "pr_preparation",
         "data_dry_run",
         "service_smoke",
         "other",
@@ -624,6 +626,77 @@ def show(args: argparse.Namespace) -> int:
     return 0
 
 
+def build_summary(data: dict) -> dict:
+    current = data.get("status")
+    active = [
+        item
+        for item in data.get("evidence", [])
+        if item.get("exit_code") == 0 and not item.get("invalidated_by")
+    ]
+    successful = sorted({item["type"] for item in active})
+    successful_set = set(successful)
+    failed_count = sum(
+        1 for item in data.get("evidence", []) if item.get("exit_code") != 0
+    )
+    next_index = 0 if current is None else STATUS_ORDER.index(current) + 1
+    next_status = (
+        STATUS_ORDER[next_index] if next_index < len(STATUS_ORDER) else None
+    )
+    missing_next: list[str] = []
+    if next_status is not None:
+        required = set(STATUS_EVIDENCE.get(next_status, set()))
+        if next_status == "S1" and data.get("patch_required"):
+            required.add("patch_check")
+        missing_next = sorted(required - successful_set)
+    missing_target_ready = sorted(READINESS_EVIDENCE - successful_set)
+    if current not in {"S3", "S4"}:
+        missing_target_ready = ["status>=S3", *missing_target_ready]
+    perf_opt_runs = sum(1 for item in active if item.get("type") == "perf_optimization")
+    return {
+        "project_id": data.get("project_id"),
+        "model_url": data.get("model_url"),
+        "target_path": data.get("target_path"),
+        "route": data.get("route"),
+        "hardware_model": data.get("hardware_model"),
+        "status": current or "ungraded",
+        "target_ready": bool(data.get("target_ready")),
+        "next_status": next_status,
+        "missing_for_next_status": missing_next,
+        "missing_for_target_ready": missing_target_ready,
+        "successful_evidence": successful,
+        "failed_evidence_count": failed_count,
+        "perf_optimization_runs": perf_opt_runs,
+        "decisions_count": len(data.get("decisions", [])),
+        "issues_count": len(data.get("issues", [])),
+    }
+
+
+def summary(args: argparse.Namespace) -> int:
+    path = log_path(args.workspace, args.project_id, args.internal_dir)
+    info = build_summary(load_project(path, args.project_id))
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    print(f"Project: {info['project_id']}")
+    print(f"Target:  {info['target_path']}")
+    print(f"Route:   {info['route']} | Hardware: {info['hardware_model']}")
+    print(f"Status:  {info['status']} | Target Ready: {info['target_ready']}")
+    print(f"Perf Optimization Runs: {info['perf_optimization_runs']}")
+    print(
+        "Successful Evidence: "
+        + (", ".join(info["successful_evidence"]) or "none")
+    )
+    if info["next_status"]:
+        missing = ", ".join(info["missing_for_next_status"]) or "none (ready to advance)"
+        print(f"Next Status ({info['next_status']}) Missing: {missing}")
+    if not info["target_ready"]:
+        print(
+            "Target Ready Missing: "
+            + (", ".join(info["missing_for_target_ready"]) or "none (ready to mark)")
+        )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command_name", required=True)
@@ -746,6 +819,14 @@ def main() -> int:
                              help="With --verify, verify the technical level independently of candidate readiness")
     show_parser.set_defaults(func=show)
 
+    summary_parser = subparsers.add_parser(
+        "summary", help="Print concise status, optimization runs, and remaining gates"
+    )
+    summary_parser.add_argument("--workspace", type=Path, required=True)
+    summary_parser.add_argument("--project-id", required=True)
+    summary_parser.add_argument("--json", action="store_true")
+    summary_parser.set_defaults(func=summary)
+
     check_parser = subparsers.add_parser("check-report", help="Apply acceptance criteria to a native JSON report without a log")
     check_parser.add_argument("report", type=Path)
     for command in (check_parser, evidence_parser):
@@ -759,7 +840,7 @@ def main() -> int:
                              help="Compare these top-level deployment fields of native JSON run metadata")
 
     for command in (init_parser, evidence_parser, status_parser, decision_parser,
-                    issue_parser, context_parser, ready_parser, show_parser):
+                    issue_parser, context_parser, ready_parser, show_parser, summary_parser):
         command.add_argument(
             "--internal-dir", type=Path,
             help="Project-private directory, relative to workspace or absolute; pass on every command",
@@ -773,8 +854,8 @@ def main() -> int:
             check_metrics(parse_report_value(args.report.read_bytes()), args.require, require_decision=True)
             print("Declared report criteria satisfied.")
             return 0
-        if args.func == show:
-            return show(args)
+        if args.func in {show, summary}:
+            return args.func(args)
         path = log_path(args.workspace, args.project_id, args.internal_dir)
         if args.func == init:
             path.parent.mkdir(parents=True, exist_ok=True)
