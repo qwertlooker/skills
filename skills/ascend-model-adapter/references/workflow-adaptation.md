@@ -1,59 +1,97 @@
-# 适配执行工作流
+# ModelZoo 自动适配、优化与上库工作流
 
-输入：上游或已有工程、模型/权重、目标硬件与软件栈、用户要求的验证范围。脚本组织与表达按 `style-guide.md`，验收以有效证据为准。
-输出：适配代码、运行入口、验证证据与内部记录。用户文档通过交付工作流更新。
+本工作流专注于 **Ascend ModelZoo-PyTorch (`ACL_PyTorch/built-in/<category>/<model>`)** 的端到端模型交付。用户提出要适配某个模型（给出模型名称、Hugging Face / GitHub URL 或本地路径）后，自动按 **6 个阶段**连续推进，直到准备好干净、零内部话术的上库 PR。
 
-## 1. 确定范围和工作区
+## 1. 自主推进与人工确认边界
 
-- 区分最小修复、功能验证、完整精度性能验证和正式交付；用户要求完成适配和验证时，以真实 NPU 精度与性能为目标。没有设备时继续完成可做工作，并明确缺口。
-- 读取已有工程与适用仓库约定。普通适配不强制查询 ModelZoo 或新增三份文档；目标为 ModelZoo 时加载 `modelzoo-delivery.md`。
-- 内部记录默认放在 `.ascend-adaptation/<project-id>/`；`NPU_ADAPTATION.md` 记录技术事实、版本、决策和候选清单，`ACCEPTANCE_PLAN.md` 记录基线、阈值、命令与结果。窄范围修复可复用已有记录，不重复建表。
-- 已有工程先按 `content-review.md` 审阅文档和实现，形成差距与保留项，再进入修复。复核已有路线和探针证据，仅在缺失或失效时补做；不因重新调用 Skill 重跑全部适配。新工程完成下节审计和路线探针后，再按第 3 节初始化缺少的文件。
+- **默认全自动执行**：环境探测、目标仓基线与同类样本采样、上游与权重审计、路线探针、最小 patch/脚本编写、静态与接口检查、功能与完整精度/性能评测、NPU profiling 与性能优化迭代、自包含文档编写、边界检查、独立候选组装与重放、PR 组装与描述生成。
+- **仅在硬阻塞时暂停询问用户**：
+  1. 本地/容器无 Ascend NPU 或 `torch_npu` 不可用（完成可做的 CPU 参照与静态准备，如实报告缺口，不伪造 NPU 结果）。
+  2. 权重或数据集需要私有 token、人工协议授权或内网地址。
+  3. 许可证/再分发条款与 ModelZoo 冲突。
+  4. 最终 `git push` 到远端或在 GitCode 创建正式 PR 前，展示变更摘要与 `PR_DESCRIPTION.md` 请用户确认。
 
-## 2. 先建立参照，再改变后端
+## 2. 阶段 1：环境探测、目标仓基线与上游审计
 
-1. 找到上游或用户已有的真实入口、模型/变体、固定 revision、权重和配套 config/tokenizer/辅助模型与许可。对外给精度结论时查原始数据、split、evaluator 和解码设置。
-2. **在改动前留下能判错的东西。** 对代表性输入保存未改入口的期望输出或可核验的任务标签，保留原始输入及关键中间量。已有可信留档直接复用。无法运行上游时，可先验证加载与目标端功能，把语义等价留作未验项。[如何选择参照](validation-contract.md#谁提供正确答案)
-3. 按[路线选择](route-selection.md)从已有制品和允许的部署接口开始。核对实际加载路径、配套版本、依赖、custom op、动态分支及组件边界。在用户会用到的输入上证实或否定最可能阻断部署的条件；根据观测决定配置即用、局部补丁、换路线或报告约束冲突。
-4. 确认候选可用后才扩展到所需范围。完整验收复用固定的官方 harness 或项目现有的数据、推理、评测、比较入口。先用少量已知好坏输出校验自定义接入层，避免用整批卡时调一个不会报错的比较脚本。
+1. **探测本地运行环境**（参考 `environment-container.md`）：检查 `npu-smi info`、`ASCEND_RT_VISIBLE_DEVICES`、对外硬件型号、CANN、Python、`torch`/`torch_npu`、`atc`、`ais_bench`、`torchair`、`vllm` 等实际可用组件。读取当前仓适用的 `AGENTS.md`。
+2. **查询 ModelZoo 基线与近期样本**（参考 `modelzoo-delivery.md`、`modelzoo-sampling.md`）：
+   ```bash
+   git ls-remote https://gitcode.com/Ascend/ModelZoo-PyTorch.git refs/heads/master
+   python3 "$SKILL_DIR/scripts/modelzoo_sampler.py" --count 10 --category <category> \
+     --keyword <route-or-task> --out /tmp/modelzoo-samples.md
+   ```
+   确认拟合入路径 `ACL_PyTorch/built-in/<category>/<model>` 是否已存在及本次范围。
+3. **审计上游并建立参照**：
+   - 固定上游 commit/revision、模型变体、权重 revision/SHA256、config/tokenizer/辅助模型与 license。
+   - 盘点官方数据集/split、样本规模、metric、evaluator、预后处理与解码参数。
+   - **改动前留下可判错参照**：保存未改上游在代表性输入上的输出或官方指标依据（见 `validation-contract.md`）。
+   - 审计依赖文件（`requirements.txt`/`setup.py`/`pyproject.toml`），确保不覆盖镜像配套 CANN 框架栈。
+4. **初始化私有记录**：所有过程文档（`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`）统一放在项目私有目录 `<workspace>/.ascend-adaptation/<category>__<model>/`，严禁放入待提交的 ModelZoo 目录。
 
-日志初始化和技术等级只按 `adaptation-process-log.md`、`validation-contract.md` 操作；普通工程不适用的 ModelZoo 字段显式标明不适用。新观察到的目标仓 HEAD 作为观察记录，不静默替换已冻结基线。
+## 3. 阶段 2：路线探针与最小静态适配
 
-## 3. 实现和静态检查
+1. 读取 `route-selection.md`，用最便宜的探针验证关键阻塞点，选定 `onnx-om`、`ort-cann`、`torch-npu`、`torchair`、`vllm-ascend` 或 `hybrid`。
+2. 需要骨架时按已选路线初始化，已有工程优先直接最小修补（不用脚手架覆盖已有实现）：
+   - 优先基于固定 commit patch 上游入口（生成可重复 `diff.patch` / `<model>_NPU.patch`），不复制冗余脚本；参考 `patch-modification-patterns.md`。
+   - 默认 `--device npu`，选卡用 `ASCEND_RT_VISIBLE_DEVICES`，保持 CPU/CUDA 原行为，不静默 fallback。
+   - `requirements.txt` 只放业务依赖，不重装镜像 `torch`/`torch_npu`/`torchvision`/`torchaudio`。
+   - 数据准备与推理/评测解耦，支持离线复用且缺文件严格失败。
+   - 脚本与注释按 `style-guide.md` 与 `adaptation-heuristics.md` 保持简洁、无 `sys.exit()` 滥用、子进程错误必传播、原生推理会话在 `finally`/上下文退出释放资源。
+3. 执行静态与接口验证：`git apply --check`、`python3 -m py_compile`、`ruff check`（零错误）、各入口 `--help`、数据最小 fixture dry run。
 
-需要新骨架时，在路线已选定（或因条件不足而明确暂定）后执行：
+## 4. 阶段 3：功能验证与 NPU 精度/性能基线
+
+1. **真实单样例功能验证**：在干净环境中安装业务依赖，用真实权重与输入在 Ascend NPU 上跑通端到端输出，确认计算确实落在 NPU 且输出含义正确。若输出偏离，按 `validation-contract.md` 逐层定位（预处理 -> 中间激活 -> 解码）。
+2. **NPU 完整精度基线**：使用与官方一致的 checkpoint、完整 split、预后处理和 evaluator 评测；先校准 compare/判定脚本能拒绝已知错误结果（可用 `project_log.py check-report` 复核 JSON 报告）。若官方基线不可比或 patch 改变语义，补同环境 `--device cpu` 精度对照。
+3. **NPU 性能基线**：区分纯模型（前后 `torch.npu.synchronize()`）与端到端计时，剔除首次编译/warmup，**至少独立运行 3 次并报告中位数**，记录每次结果、batch/并发与峰值显存。
+
+## 5. 阶段 4：昇腾 NPU 性能优化闭环
+
+在精度与性能基线确立后，**自动执行性能优化闭环**（详细清单见 `performance-optimization.md`）：
+
+1. **Profile 定位瓶颈**：
+   - `torch_npu`/`TorchAir`：`torch_npu.profiler` / `msprof` 分析 Host 调度空隙、AICPU/CPU fallback、未融合小算子与拷贝开销；
+   - `ONNX/OM`：`ais_bench --profiler=1` + ATC `fusion_result.json`；
+   - `vLLM-Ascend`：TTFT/TPOT/吞吐、图捕获与 KV Cache 利用率。
+2. **按 ROI 迭代优化**：
+   - 消除循环内隐式同步与 AICPU/CPU fallback -> 混合精度（BF16/FP16/HF32/ATC 精度模式） -> `torch_npu` 融合算子 -> `TorchAir` ACLGraph / GE 图编译或 ATC 调优 -> 数据/流水线重叠。
+3. **严格回归门禁**：
+   - 每次改动后重跑 **完整 NPU 精度评测**（超阈值立即回滚）+ **3 次独立 NPU 性能测速（中位数）**。
+   - 性能提升不足 2% 且显著增加复杂度的改动予以回滚。
+   - 用 `project_log.py add-evidence --type perf_optimization` 记录有效优化前后对比，并刷新最终版精度、性能与 patch 证据。
+
+## 6. 阶段 5：公开文档收口与独立干净目录重放
+
+参考 `output-contract.md`、`style-guide.md`、`workflow-delivery.md` 与 `content-review.md`：
+
+1. **仅以公开事实编写/更新自包含 `README.md`**：
+   - 覆盖模型概述与限制、实测环境表、快速上手（安装/数据/推理，一条默认路径且命令可直接复制）、精度与优化后性能、FAQ（按需）和公网来源表。
+   - **严格隔离内部话术**：`README.md` 与交付脚本中**严禁出现** `S0`–`S4`、未定级、`target_ready`、`L2 迁移对齐`、`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`clean_room_replay`、门禁进度、失败尝试或私有路径。
+2. **自动边界与文档审计**：
+   ```bash
+   python3 "$SKILL_DIR/scripts/delivery.py" check <模型源码目录>/README.md
+   python3 "$SKILL_DIR/scripts/audit_readme.py" <模型源码目录>/README.md
+   ```
+3. **独立候选组装与干净目录重放**：
+   - 按 `workflow-delivery.md` 用 `delivery.py assemble` 组装独立候选并生成 `delivery-report.json`，在临时副本中严格按 `README.md` 重放最低正式路径，验证零隐藏依赖；交付前用 `delivery.py verify --report <delivery-report.json>` 核对哈希与执行位。
+
+## 7. 阶段 6：PR 组装与零内部话术 PR 描述生成
+
+运行 `prepare_pr.py` 自动完成 ModelZoo 上库组装与双重门禁校验：
 
 ```bash
-python3 "$SKILL_DIR/scripts/scaffold_adapter.py" <上游URL> <工作区> \
-  --category <类别> --route <已决定路线> --layout workspace
+python3 "$SKILL_DIR/scripts/prepare_pr.py" \
+  --source-dir <模型源码目录> \
+  --repo-dir <本地 ModelZoo-PyTorch 仓库路径> \
+  --target-path ACL_PyTorch/built-in/<category>/<model> \
+  --workspace <工作区> \
+  --project-id <category>__<model> \
+  --model-name <模型展示名> \
+  --update-modelist
 ```
 
-`--layout workspace` 默认不生成 README；内部文档写入 `.ascend-adaptation/<project-id>/`。`--internal-dir` 可沿用仓库规定的位置；`--with-readme` 显式创建用户文档初稿。`--layout target` 会创建 README 初稿，也仅用于初始化，不能组装已有候选；交付组装见 `workflow-delivery.md`。
-
-骨架打印的 Project ID 供日志命令复用。接手已有工程时以原目录和日志中的 ID 为准，尤其是显示名含中文的旧工程。默认工作区事实表保留初始化时选择的路线及指定的环境；恢复后核对实际执行环境和探针结果。普通工程默认按用户目标填写验收记录；正式上库用 `--profile modelzoo`。离线 OM 路线若直接给出以 `.onnx` 或 `.om` 结尾的制品路径，骨架只生成后续需要的转换步骤。用户指定本轮目标时，用 `--validation-goal "在指定 NPU 上跑通一张图片"` 等实际目标生成相应验收记录。
-
-已有工程通常直接修补缺失内容，不需要重新生成。确需使用骨架补文件时加 `--missing-only`，保留已有 requirements、实现和文档；默认遇到同名文件会整体拒绝写入，不能为了绕过冲突使用 `--force`。生成的 Python 入口只是明确失败的待实现骨架，不会导入某个假定后端；按选定路线补齐依赖与实现。OM 转换模板要求显式设置真实 `INPUT_SHAPE`。多输入保留名称和分号，例如 `INPUT_SHAPE='input_ids:1,128;attention_mask:1,128'`。模板仅在指定 `INPUT_FORMAT` 或 `PRECISION_MODE` 时传入相应选项。先按图的输入及目标 CANN 版本核对默认值，有些版本对 ONNX 默认采用 NCHW；序列输入需要 ND 时显式设置。用 `ASCEND_ENV_SCRIPT` 选择工具链环境，保留生效参数，用生成的 OM 重放相同输入。[ATC 参数概览](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/devaids/atctool/atlasatc_16_0039.html)
-
-- 优先 patch 固定 commit 上的已有入口；新增入口避免重复实现。
-- 默认 `--device npu`，CPU 对照显式选择；保持需要的原有 CPU/CUDA 行为，不静默 fallback。
-- 必需依赖在实际使用前严格失败；设备后端可条件导入，`--help` 不应依赖权重或非必要推理依赖。
-- 子进程、patch、下载、数据和 compare 失败非零退出。
-- 执行 patch check、语法/lint、CLI 和数据最小 fixture 检查；内部记录保存命令、退出码与产物。
-
-## 4. 让验证回答用户的问题
-
-- **单样例。** 在申请的设备上走交付入口，确认关键计算确实在目标后端执行，检查输出字段、形状及任务含义。用可重放的真实权重与输入，报告实测范围。
-- **输出偏离。** 从同一原始输入向后查找第一处偏离：预处理不同先查 tokenizer、归一化或 layout；相同 feed 而模型输出不同，按[中间激活比对方法](validation-contract.md#同一输入的模型原始输出已经偏离)缩小到子图、精度或算子；原始输出对齐则查业务解码。PyTorch 推理入口确认实际调用 `eval()`。量化模型需要时对照浮点/量化的同层张量。[PyTorch 推理模式](https://docs.pytorch.org/docs/stable/generated/torch.autograd.grad_mode.inference_mode.html)、[昇腾精度比对示例](https://github.com/Ascend/msit/blob/master/docs/en/msit_quick_start.md)
-- **正式验收或优化。** 按[验证契约](validation-contract.md)检查比较器、预期样本覆盖、部署配置与负载，再做相应测量。数值失败先定位，测量无效先修测量。旧预测足够时用原文件重算；改推理实现后补验受影响的行为。
-
-### 训练与断点续训
-
-从实际训练入口固定 checkpoint、少量真实样本和配置。对“跑通微调”，选择有有效标签、学习率生效的一次更新，跨过梯度累积边界，核对 loss、目标参数的有限梯度及更新前后的值。LoRA 可选本步预期变化的 adapter 参数，并抽查一个冻结的基座参数。若 loss 有值而权重未动，核对 optimizer 的参数组、学习率和混合精度溢出跳步。用户要求收敛或任务质量时，再按约定的训练量和验证集评测。[PyTorch 混合精度训练示例](https://docs.pytorch.org/docs/stable/notes/amp_examples.html)
-
-承诺断点续训时，在更新边界保存 checkpoint，从新进程走交付的恢复命令。对照连续运行的下一步，检查 global step、学习率、优化器状态和后续参数更新；若要数值对齐，还需对齐下一批样本及随机状态。按实际训练器核对 scheduler、scaler 或分片状态。仅交付推理用 adapter 时，用指定基座重新加载并验证输出即可。[PyTorch checkpoint 保存与恢复](https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html#saving-loading-a-general-checkpoint-for-inference-and-or-resuming-training)
-
-## 5. 进入交付
-
-修正本次实现影响的用户说明；请求完成适配时提供可复现的最低运行说明，用户明确排除文档时遵从其范围。按 `content-review.md` 复核变更后的文档和脚本。用户要求整理 README 或交付时进入 `workflow-delivery.md`；只有需要独立候选时才打包。内部文档与公开文档只同步版本、命令、指标和限制等事实，不同步状态或完整内容。
-
-不满足实测要求时，在内部记录保留原因和补验计划；在 README 明确用户可见的验证范围。正式候选若要求 NPU 实测，应报告该条件未满足。
+脚本自动完成：
+1. 仅复制正式公开交付文件到 `ACL_PyTorch/built-in/<category>/<model>`（自动排除内部过程文档、日志、权重、cache、`upstream/`）。
+2. 更新 `ACL_PyTorch/ModeList.md`：只在对应分类表格中追加模型行，**不修改顶部合计数字**。
+3. 生成**完全去除内部过程话术**的 `PR_DESCRIPTION.md`（输出至项目私有目录，不污染仓库），并对**候选目录**与 **`PR_DESCRIPTION.md`** 同时执行 `delivery.py check`、`audit_readme.py` 与 `modelzoo_pr_quickcheck.py --strict`——只要检出任何 S0–S4/内部术语/私有路径即非零拦截。
+4. 汇总交付文件、最终精度与优化前后 NPU 性能对比、`PR_DESCRIPTION.md` 路径和可直接执行的 `git` 提交命令，待用户确认后推送并提 PR。

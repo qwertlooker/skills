@@ -23,21 +23,28 @@ PUBLIC_FIELDS = {
 }
 PRIVATE_NAMES = {
     ".ascend-adaptation", "worklog.json", "worklog.lock", "npu_adaptation.md",
-    "acceptance_plan.md", "public-facts.json", "publication-provenance.json",
-    "candidate-files.json", "delivery-report.json", ".git", "__pycache__",
+    "acceptance_plan.md", "pr_description.md", "public-facts.json",
+    "publication-provenance.json", "candidate-files.json",
+    "delivery-report.json", ".git", "__pycache__",
     ".cache", "upstream", ".codex-reference",
 }
 PRIVATE_REFERENCE = re.compile(
     r"\.ascend-adaptation|\.codex-reference|worklog\.json|NPU_ADAPTATION\.md|ACCEPTANCE_PLAN\.md|"
     r"public-facts\.json|publication-provenance\.json|candidate-files\.json|"
-    r"delivery-report\.json|\btarget_ready\b|\bevidence_id\s*[:=]",
+    r"delivery-report\.json|\btarget_ready\b|\btarget_audit\b|\bclean_room_replay\b|"
+    r"\bevidence_id\s*[:=]|上库候选就绪|clean-room\s*重放|项目日志|证据日志",
     re.I,
 )
 PROCESS_STATE = re.compile(
-    r"(?:当前|内部|技术|适配|项目|验收)(?:状态|阶段|等级|进度)\s*[:：=]?\s*S[0-4](?![A-Za-z0-9])|"
+    r"(?:当前|内部|技术|适配|项目|验收|验证)(?:状态|阶段|等级|进度)\s*[:：=]?\s*S[0-4](?![A-Za-z0-9])|"
+    r"(?:达到|停在|通过|完成|提升至|晋级|处于)\s*S[0-4](?![A-Za-z0-9])|"
     r"\b(?:status|stage)[\"']?\s*[:=]\s*['\"]?S[0-4](?![A-Za-z0-9])|"
     r"(?<![\w-])S0\s*[–—-]\s*S4(?![\w-])|"
-    r"(?<![\w-])S[0-4]\s+(?:分析完成|静态适配|功能验证完成|L2\s*迁移|扩展验收)",
+    r"(?<![\w-])S[0-4]\s*(?:/|->|→)\s*S[0-4](?![\w-])|"
+    r"(?<![\w-])S[0-4]\s*(?:分析完成|静态适配|功能验证|L2\s*迁移|扩展验收|基线|门禁|阶段|等级)|"
+    r"[（(]\s*S[0-4]\s*[）)]|"
+    r"L[23]\s*(?:迁移对齐|验收|门禁)|"
+    r"未定级",
     re.I,
 )
 PROCESS_HEADING = re.compile(
