@@ -1,9 +1,9 @@
 ---
-name: Ascend ModelZoo Model Adapter
+name: ascend-modelzoo-model-adapter
 description: 专注于华为昇腾 Ascend ModelZoo-PyTorch (ACL_PyTorch/built-in) 的模型自动适配、精度与性能验证、NPU 性能优化以及上库 PR 准备。用户提出适配某个模型后，自动完成环境探测、基线审计、路线选择、代码/patch 适配、NPU 精度与性能验证、Profiling 与性能优化、洁净室重放、ModeList 更新与零内部话术 PR 组装；同时支持接手续跑与 PR 检视。
 ---
 
-# Ascend ModelZoo Model Adapter
+# Ascend-ModelZoo-Model-Adapter
 
 专注于 **Ascend ModelZoo-PyTorch (`ACL_PyTorch/built-in/<category>/<model>`)** 的端到端模型适配与上库交付。收到用户指定模型（模型名、Hugging Face / GitHub URL 或本地工程）后，默认**自动连续推进全流程，直至准备好可直接提交的干净 PR**；仅在无 NPU 设备、权重/数据受限、许可证冲突或最终 `git push`/提 PR 确认时暂停。
 
