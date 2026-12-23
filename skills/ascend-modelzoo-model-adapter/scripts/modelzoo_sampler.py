@@ -59,7 +59,7 @@ class Entry:
 
 def fetch(url: str, timeout: int = 45, retries: int = 3) -> str:
     req = urllib.request.Request(
-        url, headers={"User-Agent": "ascend-model-adapter/1.0"}
+        url, headers={"User-Agent": "ascend-modelzoo-model-adapter/1.0"}
     )
     last_exc: Exception | None = None
     for attempt in range(1, retries + 1):
