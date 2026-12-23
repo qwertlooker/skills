@@ -405,6 +405,64 @@ def check_bash_defaults_and_mirrors(readme_lines: list[str], report: AuditReport
             )
 
 
+def check_readme_completeness_and_redundancy(
+    readme_text: str, readme_lines: list[str], readme_path: Path, report: AuditReport
+) -> None:
+    """Check user-facing completeness (patch explanation, container cmd, script docs, no hollow sections)."""
+    parent = readme_path.parent
+    has_patch = any(parent.glob("*.patch")) if parent.is_dir() else False
+    if has_patch and not re.search(r"适配修改说明|补丁说明|改动说明", readme_text):
+        report.add_blocker(
+            "补丁修改说明",
+            "同目录存在 .patch 文件，但 README 缺少「适配修改说明」章节（请用 `# | 改动 | 原因 | 影响` 表格说明每处改动）",
+        )
+
+    if not re.search(r"docker\s+run", readme_text, re.I):
+        report.add_suggestion(
+            "镜像与容器说明",
+            "README 缺少完整 docker run 启动命令（建议优先给出 vllm-ascend 或 ModelZoo 社区官方镜像启动与环境检查闭环）",
+        )
+
+    heading_re = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+    headings = [(i + 1, m.group(2)) for i, l in enumerate(readme_lines) if (m := heading_re.match(l))]
+    for idx, (ln, title) in enumerate(headings):
+        if "精度" in title:
+            end_ln = headings[idx + 1][0] - 1 if idx + 1 < len(headings) else len(readme_lines)
+            sec_text = "\n".join(readme_lines[ln:end_ln])
+            has_acc_cmd = bool(re.search(r"python3?\s+\S*(?:eval|acc|infer|test|verify)", sec_text, re.I))
+            has_acc_metric = bool(
+                re.search(r"精度|Acc|mAP|WER|CER|MASE|CRPS|BLEU|F1|IoU|MOS|PESQ|基线", sec_text, re.I)
+            )
+            if not (has_acc_cmd or has_acc_metric):
+                report.add_blocker(
+                    "空心章节",
+                    f"L{ln}: 章节「{title}」包含“精度”，但正文缺少精度验证命令与指标说明",
+                    ln,
+                )
+
+    py_scripts = (
+        sorted(p.name for p in parent.glob("*.py") if not p.name.startswith("test_"))
+        if parent.is_dir()
+        else []
+    )
+    if py_scripts and not re.search(r"\|\s*参数\s*\|", readme_text):
+        report.add_suggestion(
+            "脚本参数说明",
+            f"目录包含交付脚本 ({', '.join(py_scripts)})，但 README 缺少 `| 参数 | 默认 | 可选值 | 说明 |` 参数表",
+        )
+
+    visible_exports = [
+        i + 1
+        for i, line in enumerate(readme_lines)
+        if re.search(r"^\s*export\s+ASCEND_RT_VISIBLE_DEVICES=", line)
+    ]
+    if len(visible_exports) > 1:
+        report.add_suggestion(
+            "环境变量冗余",
+            f"`export ASCEND_RT_VISIBLE_DEVICES=...` 在多处重复出现（行 {visible_exports}），建议集中到「环境变量」小节定义一次",
+        )
+
+
 def audit(readme_path: Path) -> AuditReport:
     report = AuditReport()
     text = readme_path.read_text(encoding="utf-8", errors="ignore")
@@ -416,6 +474,7 @@ def audit(readme_path: Path) -> AuditReport:
     check_dataset_prep(text, lines, report)
     check_code_doc_cross_reference(text, readme_path, report)
     check_code_block_language(lines, report)
+    check_readme_completeness_and_redundancy(text, lines, readme_path, report)
 
     return report
 

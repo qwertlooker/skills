@@ -386,6 +386,26 @@ class PreparePrTests(unittest.TestCase):
             self.assertTrue(any("weight-download script" in m for m in qc_msgs))
             self.assertTrue(any("domestic mirror" in m for m in qc_msgs))
 
+    def test_audit_readme_catches_missing_patch_docs_param_table_and_duplicate_env(self):
+        audit_readme = load_script("audit_readme.py")
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp)
+            (target / "diff.patch").write_text("--- a/x.py\n+++ b/x.py\n", encoding="utf-8")
+            (target / "infer.py").write_text("print('ok')\n", encoding="utf-8")
+            readme = target / "README.md"
+            readme.write_text(
+                clean_readme()
+                + "\n```bash\nexport ASCEND_RT_VISIBLE_DEVICES=0\n```\n",
+                encoding="utf-8",
+            )
+            report = audit_readme.audit(readme)
+            blocker_cats = {f.category for f in report.blockers}
+            suggestion_cats = {f.category for f in report.suggestions}
+            self.assertIn("补丁修改说明", blocker_cats)
+            self.assertIn("镜像与容器说明", suggestion_cats)
+            self.assertIn("脚本参数说明", suggestion_cats)
+            self.assertIn("环境变量冗余", suggestion_cats)
+
 
 if __name__ == "__main__":
     unittest.main()
