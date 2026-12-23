@@ -13,7 +13,7 @@
 
 ## 2. 阶段 1：环境探测、目标仓基线与上游审计
 
-1. **探测本地运行环境**（参考 `environment-container.md`）：检查 `npu-smi info`、`ASCEND_RT_VISIBLE_DEVICES`、对外硬件型号、CANN、Python、`torch`/`torch_npu`、`atc`、`ais_bench`、`torchair`、`vllm` 等实际可用组件。读取当前仓适用的 `AGENTS.md`。
+1. **探测与准备 Docker 运行环境**（参考 `environment-container.md`）：默认基于 Docker 镜像部署，优先选用 **vLLM-Ascend 官方镜像**或 **Ascend ModelZoo 社区官方镜像**；检查 `npu-smi info`、`ASCEND_RT_VISIBLE_DEVICES`、对外硬件型号、CANN、Python、`torch`/`torch_npu`、`atc`、`ais_bench`、`torchair`、`vllm` 等实际可用组件。读取当前仓适用的 `AGENTS.md`。
 2. **查询 ModelZoo 基线与近期样本**（参考 `modelzoo-delivery.md`、`modelzoo-sampling.md`）：
    ```bash
    git ls-remote https://gitcode.com/Ascend/ModelZoo-PyTorch.git refs/heads/master
@@ -32,7 +32,8 @@
 
 1. 读取 `route-selection.md`，用最便宜的探针验证关键阻塞点，选定 `onnx-om`、`ort-cann`、`torch-npu`、`torchair`、`vllm-ascend` 或 `hybrid`。
 2. 需要骨架时按已选路线初始化，已有工程优先直接最小修补（不用脚手架覆盖已有实现）：
-   - 优先基于固定 commit patch 上游入口（生成可重复 `diff.patch` / `<model>_NPU.patch`），不复制冗余脚本；参考 `patch-modification-patterns.md`。
+   - **新增脚本尽量少**：优先基于固定 commit patch 上游已有入口（生成可重复 `diff.patch` / `<model>_NPU.patch`），**能用 patch 解决就不要新增脚本**，不为了目录整齐复制冗余 wrapper；参考 `patch-modification-patterns.md`。
+   - **权重准备不写脚本**：直接由 README 给出 `huggingface-cli download` 或 `modelscope download` 命令行命令，不要新增权重下载脚本。
    - 默认 `--device npu`，选卡用 `ASCEND_RT_VISIBLE_DEVICES`，保持 CPU/CUDA 原行为，不静默 fallback。
    - `requirements.txt` 只放业务依赖，不重装镜像 `torch`/`torch_npu`/`torchvision`/`torchaudio`。
    - 数据准备与推理/评测解耦，支持离线复用且缺文件严格失败。
@@ -66,7 +67,7 @@
 
 1. **仅以公开事实编写/更新自包含 `README.md`**：
    - 覆盖模型概述与限制、实测环境表、快速上手（安装/数据/推理，一条默认路径且命令可直接复制）、精度与优化后性能、FAQ（按需）和公网来源表。
-   - **严格隔离内部话术**：`README.md` 与交付脚本中**严禁出现** `S0`–`S4`、未定级、`target_ready`、`L2 迁移对齐`、`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`clean_room_replay`、门禁进度、失败尝试或私有路径。
+   - **严格隔离内部话术与网络限制说明**：`README.md` 与交付脚本中**严禁出现** `S0`–`S4`、未定级、`target_ready`、`L2 迁移对齐`、`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`clean_room_replay`、门禁进度、失败尝试、私有路径，以及 `hf-mirror`、`HF_ENDPOINT` 等国内镜像站说明（权重下载只写 Hugging Face 或 ModelScope 官方命令）。
 2. **自动边界与文档审计**：
    ```bash
    python3 "$SKILL_DIR/scripts/delivery.py" check <模型源码目录>/README.md

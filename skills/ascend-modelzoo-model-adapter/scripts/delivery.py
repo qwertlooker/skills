@@ -53,6 +53,10 @@ PROCESS_HEADING = re.compile(
     r"adaptation\s+status|internal\s+status|internal\s+next\s+steps|work\s*log)\b",
     re.I,
 )
+DOMESTIC_MIRROR = re.compile(
+    r"hf-mirror\.com|\bHF_ENDPOINT\b|国内镜像|镜像加速站",
+    re.I,
+)
 
 
 def public_text_findings(text: str, label: str) -> list[str]:
@@ -63,6 +67,8 @@ def public_text_findings(text: str, label: str) -> list[str]:
             findings.append(f"{label}:{number}: internal field or record reference")
         elif PROCESS_STATE.search(process_line) or PROCESS_HEADING.search(process_line):
             findings.append(f"{label}:{number}: internal process state or heading")
+        elif DOMESTIC_MIRROR.search(line):
+            findings.append(f"{label}:{number}: domestic mirror workaround should not appear in public docs")
     return findings
 
 
