@@ -405,6 +405,40 @@ def check_trailing_whitespace(root: Path, target: Path) -> list[Finding]:
     return findings
 
 
+def check_public_conventions(root: Path, target: Path) -> list[Finding]:
+    """Catch domestic mirror mentions and standalone weight-download scripts in existing implementations."""
+    findings: list[Finding] = []
+    files = [target] if target.is_file() else [p for p in sorted(target.rglob("*")) if p.is_file()]
+    weight_script_re = re.compile(
+        r"^(?:download|fetch|get|prepare)[_-]?(?:weight|weights|ckpt|checkpoint|model)s?\.(?:py|sh)$",
+        re.I,
+    )
+    mirror_re = re.compile(r"hf-mirror\.com|\bHF_ENDPOINT\b|国内镜像|镜像加速站", re.I)
+
+    for path in files:
+        if "__pycache__" in path.parts:
+            continue
+        if weight_script_re.match(path.name):
+            findings.append(
+                Finding(
+                    "WARN",
+                    f"{rel(path, root)}: standalone weight-download script; prefer direct hf/modelscope/curl/wget CLI commands in README",
+                )
+            )
+        if path.suffix in {".md", ".py", ".sh", ".txt"}:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for idx, line in enumerate(text.splitlines(), 1):
+                if mirror_re.search(line):
+                    findings.append(
+                        Finding(
+                            "ERROR",
+                            f"{rel(path, root)}:{idx}: domestic mirror workaround should not appear in public ModelZoo files",
+                        )
+                    )
+                    break
+    return findings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Run cheap Ascend ModelZoo PR quick checks"
@@ -458,6 +492,7 @@ def main() -> int:
         findings += run_ruff(target)
     findings += check_batch_size_consistency(root, target)
     findings += check_readme_references(root, target)
+    findings += check_public_conventions(root, target)
     findings += check_review_patterns(root, target)
     findings += check_template_placeholders(root, target)
     findings += check_modelzoo_constraints(root, target)

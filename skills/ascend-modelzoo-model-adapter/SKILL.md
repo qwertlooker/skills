@@ -59,4 +59,11 @@ python3 "$SKILL_DIR/scripts/prepare_pr.py" \
 ## 接手续跑与 PR 检视
 
 - **接手已有工程（resume）**：先运行 `project_log.py summary` 并复核已有产物与 README，从尚未完成的阶段继续，不重建日志、不重复执行仍有效的昂贵评测；日志规范见 [项目日志](references/adaptation-process-log.md)。
-- **PR 自检或只读检视（review）**：按 [内容审阅](references/content-review.md)、[审阅清单](references/review-checklist.md) 与 [ModelZoo 上库清单](references/modelzoo-delivery.md) 逐项核对，运行 `delivery.py check`、`audit_readme.py` 与 `modelzoo_pr_quickcheck.py --strict`；只读检视不修改源码和 README。
+- **PR 自检、整改或只读检视（review）**：按 [内容审阅](references/content-review.md)、[审阅清单](references/review-checklist.md) 与 [ModelZoo 上库清单](references/modelzoo-delivery.md) 逐项核对，并运行 `delivery.py check`、`audit_readme.py` 与 `modelzoo_pr_quickcheck.py --strict`。
+  - **已有实现必须主动查出并整改以下问题**（仅在用户明确要求“只读检视”时不写回文件，否则直接就地修复并复验）：
+    1. 公开 `README.md` / `PR_DESCRIPTION.md` / 代码注释中混入 `S0`–`S4`、`target_ready`、`worklog`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、私有路径等内部过程话术；
+    2. 公开文档或脚本中提及 `hf-mirror.com`、`HF_ENDPOINT` 等国内镜像站说明，或未按“HF / ModelScope 官方命令优先，其他来源优先 `curl` / `wget`”书写下载命令；
+    3. 容器启动未使用官方 Docker 镜像（`vllm-ascend` / ModelZoo 社区官方镜像），或使用 `${CONTAINER:-...}` / `${WORKDIR:-...}` 等默认值写法而非显式 `export`；
+    4. 存在本可用上游 patch 替代的多余脚本，或存在专门的权重下载脚本（应删掉脚本改为 README 命令行）；
+    5. `ACL_PyTorch/ModeList.md` 改动了顶部合计数字（应恢复顶部数字，只保留新增模型表格行）；
+    6. 性能测试口径未优先对齐官方/GPU 测试方法，或无根据地强行编造峰值 HBM。

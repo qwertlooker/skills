@@ -375,12 +375,43 @@ def check_code_block_language(readme_lines: list[str], report: AuditReport) -> N
         )
 
 
+def check_bash_defaults_and_mirrors(readme_lines: list[str], report: AuditReport) -> None:
+    """Flag ${VAR:-...} default expansions in bash blocks and domestic mirror mentions."""
+    blocks = parse_code_blocks(readme_lines)
+    bash_langs = {"bash", "sh", "shell", ""}
+    default_var_re = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:-[^}]*\}")
+    mirror_re = re.compile(r"hf-mirror\.com|\bHF_ENDPOINT\b|国内镜像|镜像加速站", re.I)
+
+    for start, _end, lang, code in blocks:
+        if lang.lower() not in bash_langs:
+            continue
+        for offset, cline in enumerate(code):
+            line_no = start + offset
+            if default_var_re.search(cline):
+                report.add_blocker(
+                    "显式环境变量",
+                    f"L{line_no}: {cline.strip()} — 禁止使用 ${{VAR:-...}} 默认值写法，请用 export 显式指定",
+                    line_no,
+                    cline,
+                )
+
+    for idx, line in enumerate(readme_lines, 1):
+        if mirror_re.search(line):
+            report.add_blocker(
+                "下载渠道规范",
+                f"L{idx}: {line.strip()} — 公开 README 禁止提及国内镜像站或 HF_ENDPOINT，仅写 HF/ModelScope 或 curl/wget",
+                idx,
+                line,
+            )
+
+
 def audit(readme_path: Path) -> AuditReport:
     report = AuditReport()
     text = readme_path.read_text(encoding="utf-8", errors="ignore")
     lines = text.splitlines()
 
     check_placeholder_executability(lines, report)
+    check_bash_defaults_and_mirrors(lines, report)
     check_public_urls(text, lines, report)
     check_dataset_prep(text, lines, report)
     check_code_doc_cross_reference(text, readme_path, report)

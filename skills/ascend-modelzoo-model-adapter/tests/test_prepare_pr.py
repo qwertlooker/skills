@@ -361,6 +361,31 @@ class PreparePrTests(unittest.TestCase):
             self.assertEqual(1, info["perf_optimization_runs"])
             self.assertIn("perf_optimization", info["successful_evidence"])
 
+    def test_review_checks_catch_default_vars_mirrors_and_weight_download_scripts(self):
+        audit_readme = load_script("audit_readme.py")
+        quickcheck = load_script("modelzoo_pr_quickcheck.py")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "ACL_PyTorch/built-in/cv/ExistingModel"
+            target.mkdir(parents=True)
+            readme = target / "README.md"
+            readme.write_text(
+                clean_readme()
+                + "\n```bash\nexport CONTAINER=${CONTAINER:-demo}\nexport HF_ENDPOINT=https://hf-mirror.com\n```\n",
+                encoding="utf-8",
+            )
+            (target / "download_weights.py").write_text("print('dl')\n", encoding="utf-8")
+
+            report = audit_readme.audit(readme)
+            cats = {f.category for f in report.blockers}
+            self.assertIn("显式环境变量", cats)
+            self.assertIn("下载渠道规范", cats)
+
+            qc_findings = quickcheck.check_public_conventions(root, target)
+            qc_msgs = [f.message for f in qc_findings]
+            self.assertTrue(any("weight-download script" in m for m in qc_msgs))
+            self.assertTrue(any("domestic mirror" in m for m in qc_msgs))
+
 
 if __name__ == "__main__":
     unittest.main()
