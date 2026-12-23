@@ -44,7 +44,7 @@
 
 1. **真实单样例功能验证**：在干净环境中安装业务依赖，用真实权重与输入在 Ascend NPU 上跑通端到端输出，确认计算确实落在 NPU 且输出含义正确。若输出偏离，按 `validation-contract.md` 逐层定位（预处理 -> 中间激活 -> 解码）。
 2. **NPU 完整精度基线**：使用与官方一致的 checkpoint、完整 split、预后处理和 evaluator 评测；先校准 compare/判定脚本能拒绝已知错误结果（可用 `project_log.py check-report` 复核 JSON 报告）。若官方基线不可比或 patch 改变语义，补同环境 `--device cpu` 精度对照。
-3. **NPU 性能基线**：区分纯模型（前后 `torch.npu.synchronize()`）与端到端计时，剔除首次编译/warmup，**至少独立运行 3 次并报告中位数**，记录每次结果、batch/并发与峰值显存。
+3. **NPU 性能基线**：优先采用与官方/GPU 口径对齐的测试方法，区分纯模型（前后 `torch.npu.synchronize()`）与端到端计时，剔除首次编译/warmup，**至少独立运行 3 次并报告中位数**，记录每次结果与 batch/并发（峰值显存按需记录，非必选项）。
 
 ## 5. 阶段 4：昇腾 NPU 性能优化闭环
 
