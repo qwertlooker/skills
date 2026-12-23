@@ -33,7 +33,7 @@
 1. 读取 `route-selection.md`，用最便宜的探针验证关键阻塞点，选定 `onnx-om`、`ort-cann`、`torch-npu`、`torchair`、`vllm-ascend` 或 `hybrid`。
 2. 需要骨架时按已选路线初始化，已有工程优先直接最小修补（不用脚手架覆盖已有实现）：
    - **新增脚本尽量少**：优先基于固定 commit patch 上游已有入口（生成可重复 `diff.patch` / `<model>_NPU.patch`），**能用 patch 解决就不要新增脚本**，不为了目录整齐复制冗余 wrapper；参考 `patch-modification-patterns.md`。
-   - **权重准备不写脚本**：直接由 README 给出 `huggingface-cli download` 或 `modelscope download` 命令行命令，不要新增权重下载脚本。
+   - **权重准备不写脚本**：直接由 README 给出 `hf download` / `huggingface-cli download` 或 `modelscope download` 官方命令；若资源不在 Hugging Face 或 ModelScope 上，尽量直接使用 `curl` 或 `wget`，不要新增权重下载脚本。
    - 默认 `--device npu`，选卡用 `ASCEND_RT_VISIBLE_DEVICES`，保持 CPU/CUDA 原行为，不静默 fallback。
    - `requirements.txt` 只放业务依赖，不重装镜像 `torch`/`torch_npu`/`torchvision`/`torchaudio`。
    - 数据准备与推理/评测解耦，支持离线复用且缺文件严格失败。
@@ -67,7 +67,7 @@
 
 1. **仅以公开事实编写/更新自包含 `README.md`**：
    - 按 `style-guide.md` 中的**ModelZoo 推理指导标准章节与共性要求**组织内容（目录导航、元数据块与输入输出表、3 列配套表与官方 Docker 镜像、集中 `环境变量` 小节、命令行权重/数据下载与目录结构、推理/精度/性能命令+预期输出+参数表+实测表、`适配修改说明` 4 列表与 `公网地址说明` 3 列表）。
-   - **严格隔离内部话术与网络限制说明**：`README.md` 与交付脚本中**严禁出现** `S0`–`S4`、未定级、`target_ready`、`L2 迁移对齐`、`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`clean_room_replay`、门禁进度、失败尝试、私有路径，以及 `hf-mirror`、`HF_ENDPOINT` 等国内镜像站说明（权重下载只写 Hugging Face 或 ModelScope 官方命令）。
+   - **严格隔离内部话术与网络限制说明**：`README.md` 与交付脚本中**严禁出现** `S0`–`S4`、未定级、`target_ready`、`L2 迁移对齐`、`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`clean_room_replay`、门禁进度、失败尝试、私有路径，以及 `hf-mirror`、`HF_ENDPOINT` 等国内镜像站说明（资源下载优先用 Hugging Face / ModelScope 官方命令，其他来源尽量用 `curl` / `wget`）。
 2. **自动边界与文档审计**：
    ```bash
    python3 "$SKILL_DIR/scripts/delivery.py" check <模型源码目录>/README.md

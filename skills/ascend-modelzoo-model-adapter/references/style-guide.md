@@ -16,7 +16,7 @@
    - 使用 `pip install --no-deps -r requirements.txt` 与 `pip install --no-deps -e ...` 保护镜像核心栈；打补丁后附一行验证命令与预期输出；
    - 单独设 `环境变量` 小节集中 `export` 权重、数据集、输出目录与 `ASCEND_RT_VISIBLE_DEVICES=0`，后文统一引用 `${VAR}`，避免 `<占位符>`。
 5. **权重、数据与目录结构**：
-   - 权重与数据直接给出 `hf download` / `huggingface-cli download` 或 `modelscope download` 命令行命令（不写权重下载脚本，不提国内镜像站），配模型权重大小/来源表与数据集目录树；
+   - 权重与数据直接给出 `hf download` / `huggingface-cli download` 或 `modelscope download` 官方命令行命令；若资源不在 Hugging Face 或 ModelScope 上，尽量直接使用 `curl` 或 `wget`（不写权重下载脚本，不提国内镜像站），配模型权重大小/来源表与数据集目录树；
    - 附 `目录结构` 树，清晰标出交付脚本、源码目录、权重/数据目录与输出目录。
 6. **推理 / 精度验证 / 性能验证五要素**：
    - 每章均包含：可直接复制的命令、预期输出示例、产物路径说明、简洁参数表（`参数 | 默认 | 可选值 | 说明`）与实测结果表；
