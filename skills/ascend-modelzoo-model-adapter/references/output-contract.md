@@ -15,6 +15,7 @@
 | 内部等级（S0–S4、未定级）、target_ready、L2 迁移对齐、门禁进度 | 记录 | **严禁出现** |
 | agent 计划、待办、下一步补验、失败尝试 | 记录 | **严禁出现** |
 | 证据 ID、worklog.json、NPU_ADAPTATION/ACCEPTANCE_PLAN、私有路径（`/tmp`、`.ascend-adaptation`） | 记录 | **严禁出现** |
+| 国内镜像站（`hf-mirror.com`、`HF_ENDPOINT`、代理加速等本地网络限制） | 本地按需使用 | **严禁出现**（仅写 Hugging Face / ModelScope 官方下载命令） |
 | 固定源码、权重、config/tokenizer、license | 保存来源/哈希 | 公开复现所需信息 |
 | 实测环境、数据集、指标、性能优化前后对比与口径 | 保存原始证据 | 公开真实结果和条件 |
 | 已知限制、未验证能力、CPU fallback | 保存原因与补验计划 | 用自然语言公开对使用者的影响 |

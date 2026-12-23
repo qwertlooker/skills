@@ -77,6 +77,8 @@ class PublicBoundaryGuardTests(unittest.TestCase):
             "已满足上库候选就绪条件。",
             "详见 NPU_ADAPTATION.md 与 ACCEPTANCE_PLAN.md。",
             "请参考 worklog.json 和 clean_room_replay 结果。",
+            "export HF_ENDPOINT=https://hf-mirror.com",
+            "如无法访问 Hugging Face，可使用国内镜像站下载。",
         ]
         for line in leaked_samples:
             findings = self.delivery.public_text_findings(line, "PR_DESCRIPTION.md")
@@ -87,6 +89,8 @@ class PublicBoundaryGuardTests(unittest.TestCase):
             "Weights can be downloaded from AWS S3 storage.",
             "L2 cache and L2 norm are enabled.",
             "Supports SAM3 and Stage 1 feature extraction.",
+            "huggingface-cli download 2Noise/ChatTTS --local-dir ./checkpoints",
+            "modelscope download --model 2Noise/ChatTTS --local_dir ./checkpoints",
         ]
         for line in legitimate_samples:
             findings = self.delivery.public_text_findings(line, "README.md")

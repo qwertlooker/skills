@@ -31,7 +31,8 @@ description: 专注于华为昇腾 Ascend ModelZoo-PyTorch (ACL_PyTorch/built-in
 2. **绝不伪造 NPU 证据**：默认设备为 NPU（物理卡用 `ASCEND_RT_VISIBLE_DEVICES` 选择）；CPU-only、静态检查、ONNX 导出或脚手架不能宣称为 NPU 验证通过。未在 NPU 实测时用自然语言如实说明限制（例如“已完成 CPU 功能验证，暂缺 Ascend NPU 实测”），不写内部状态码。
 3. **性能优化不以牺牲精度为代价**：任何精度模式、融合算子、图编译或 ATC 参数优化都必须通过完整精度回归校验，并以同口径至少 3 次独立 NPU 运行的中位数证明收益。
 4. **`ModeList.md` 只增表格行、不改数字**：更新 `ACL_PyTorch/ModeList.md` 时只向对应分类表格添加模型条目，不修改文件顶部的合计数字（由 `prepare_pr.py --update-modelist` 自动处理）。
-5. **不覆盖镜像核心栈**：`requirements.txt` 只放业务依赖，不重装容器镜像预装的 `torch`/`torch_npu`/`torchvision`/`torchaudio`。
+5. **默认使用官方 Docker 镜像环境**：环境安装默认基于 Docker 容器镜像，优先选用 **vLLM-Ascend 官方镜像**或 **Ascend ModelZoo 社区官方镜像**（已有满足条件的容器可直接复用）；`requirements.txt` 只放业务依赖，不覆盖镜像预装的 `torch`/`torch_npu`/`torchvision`/`torchaudio`。
+6. **最小新增脚本与官方下载渠道**：新增脚本尽量少，**能通过 patch 上游解决的就不要新增脚本**；**准备权重不要编写下载脚本**，直接在 README 中给出可执行命令行命令。下载渠道只写 **Hugging Face** 或 **ModelScope**，**严禁在公开文档或脚本中提及 `hf-mirror`、`HF_ENDPOINT` 等国内镜像站说明**。
 
 ## 关键脚本命令
 
