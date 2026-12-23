@@ -66,7 +66,7 @@
 参考 `output-contract.md`、`style-guide.md`、`workflow-delivery.md` 与 `content-review.md`：
 
 1. **仅以公开事实编写/更新自包含 `README.md`**：
-   - 覆盖模型概述与限制、实测环境表、快速上手（安装/数据/推理，一条默认路径且命令可直接复制）、精度与优化后性能、FAQ（按需）和公网来源表。
+   - 按 `style-guide.md` 中的**ModelZoo 推理指导标准章节与共性要求**组织内容（目录导航、元数据块与输入输出表、3 列配套表与官方 Docker 镜像、集中 `环境变量` 小节、命令行权重/数据下载与目录结构、推理/精度/性能命令+预期输出+参数表+实测表、`适配修改说明` 4 列表与 `公网地址说明` 3 列表）。
    - **严格隔离内部话术与网络限制说明**：`README.md` 与交付脚本中**严禁出现** `S0`–`S4`、未定级、`target_ready`、`L2 迁移对齐`、`worklog.json`、`NPU_ADAPTATION.md`、`ACCEPTANCE_PLAN.md`、`clean_room_replay`、门禁进度、失败尝试、私有路径，以及 `hf-mirror`、`HF_ENDPOINT` 等国内镜像站说明（权重下载只写 Hugging Face 或 ModelScope 官方命令）。
 2. **自动边界与文档审计**：
    ```bash
